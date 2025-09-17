@@ -1,6 +1,3 @@
-import os
-import math
-import asyncio
 import aiofiles
 from pathlib import Path
 from typing import Optional, Tuple
@@ -8,7 +5,8 @@ import boto3
 import rasterio
 import numpy as np
 import logging
-from botocore.exceptions import NoCredentialsError, ClientError
+import mercantile
+from botocore.exceptions import ClientError
 
 logger = logging.getLogger(__name__)
 
@@ -31,23 +29,9 @@ class ElevationService:
             logger.error(f"Failed to initialize S3 client: {e}")
             raise
 
-    def mercator(self, lat, lon):
-        x1, y1 = lon * np.pi / 180, lat * np.pi / 180
-        x, y = x1, np.log(np.tan(0.25 * np.pi + 0.5 * y1) + 1e-32)
-        return x, y
-
-    def _mercator_to_tilespace(self, xm, ym, zoom):
-        tiles = 2**zoom
-        diameter = 2 * np.pi
-        x = int(tiles * (xm + np.pi) / diameter)
-        y = int(tiles * (np.pi - ym) / diameter)
-        return x, y
-
-    def deg2num(self, lat_deg: float, lon_deg: float, zoom: int) -> Tuple[int, int]:
-        """Convert lat/lon to tile numbers (OpenStreetMap format)"""
-        xm, ym = self.mercator(lat_deg, lon_deg)
-        x, y = self._mercator_to_tilespace(xm, ym, zoom)
-        return x, y
+    def coord_to_tile_number(self, lat_deg: float, lon_deg: float, zoom: int) -> Tuple[int, int]:
+        tile = mercantile.tile(lon_deg, lat_deg, zoom)
+        return tile.x, tile.y
     
     def get_tile_path(self, z: int, x: int, y: int) -> Path:
         """Get local cache path for tile"""
@@ -104,6 +88,7 @@ class ElevationService:
         """Extract elevation value from GeoTIFF tile at given coordinates"""
         try:
             with rasterio.open(tile_path) as dataset:
+                logger.debug(f"Dataset bounds: {dataset.bounds}, CRS: {dataset.crs}, dimensions: {dataset.height}x{dataset.width}")
                 # Transform coordinates from WGS84 to dataset CRS if needed
                 from rasterio.warp import transform
                 if dataset.crs != 'EPSG:4326':
@@ -112,28 +97,45 @@ class ElevationService:
                 else:
                     x, y = lon, lat
                 
-                # Convert to pixel coordinates
-                try:
-                    row, col = dataset.index(x, y)
-                except ValueError as e:
-                    logger.debug(f"Coordinates ({lat}, {lon}) outside tile bounds: {e}")
-                    return None
+                logger.debug(f"Transformed coordinates: x={x}, y={y}")
                 
-                # Check if coordinates are within the tile
-                if (0 <= row < dataset.height and 0 <= col < dataset.width):
-                    # Read the elevation value
-                    elevation_array = dataset.read(1)
-                    elevation = float(elevation_array[row, col])
+                # Check if coordinates are within dataset bounds
+                bounds = dataset.bounds
+                original_x, original_y = x, y
+                
+                # Clamp coordinates to dataset bounds if they're outside
+                if x < bounds.left:
+                    x = bounds.left
+                    logger.debug(f"Clamped x from {original_x} to {x} (left bound)")
+                elif x > bounds.right:
+                    x = bounds.right
+                    logger.debug(f"Clamped x from {original_x} to {x} (right bound)")
                     
-                    # Handle NoData values
-                    if dataset.nodata is not None and elevation == dataset.nodata:
-                        logger.debug(f"NoData value at coordinates ({lat}, {lon})")
+                if y < bounds.bottom:
+                    y = bounds.bottom
+                    logger.debug(f"Clamped y from {original_y} to {y} (bottom bound)")
+                elif y > bounds.top:
+                    y = bounds.top
+                    logger.debug(f"Clamped y from {original_y} to {y} (top bound)")
+                
+                if x != original_x or y != original_y:
+                    logger.debug(f"Using nearest point in bounds: ({x}, {y}) instead of ({original_x}, {original_y})")
+                
+                # Use dataset.sample() to get elevation value directly from coordinates
+                elevation_values = list(dataset.sample([(x, y)]))
+                if elevation_values and len(elevation_values) > 0:
+                    if elevation_values[0][0] == dataset.nodata:
+                        logger.debug(f"Filtering NoData value {elevation} at coordinates ({lat}, {lon})")
                         return None
+                    elevation = float(elevation_values[0][0])
+                    if not -20000 < elevation < 20000:
+                        logger.debug(f"Filtering unrealistic elevation value {elevation} at coordinates ({lat}, {lon})")
+                        return None                            
                     
                     logger.info(f"Extracted elevation {elevation}m at coordinates ({lat}, {lon})")
                     return elevation
                 else:
-                    logger.debug(f"Pixel coordinates ({row}, {col}) outside tile dimensions ({dataset.height}, {dataset.width})")
+                    logger.debug(f"No elevation data available at coordinates ({lat}, {lon})")
                     return None
                     
         except Exception as e:
@@ -142,16 +144,14 @@ class ElevationService:
     
     async def get_elevation(self, lat: float, lon: float, zoom: int = 11) -> float:
         """Get elevation for given coordinates"""
-        # Convert coordinates to tile numbers
-        x, y = self.deg2num(lat, lon, zoom)
-        
-        # Get tile
+        x, y = self.coord_to_tile_number(lat, lon, zoom)
+        logger.debug(f"Tile coordinates for ({lat}, {lon}) at zoom {zoom}: x={x}, y={y}")
+
         tile_path = await self.get_tile(zoom, x, y)
         if not tile_path:
             logger.warning(f"Could not get tile for coordinates ({lat}, {lon})")
             return 0.0
         
-        # Extract elevation
         elevation = self.extract_elevation(tile_path, lat, lon)
         if elevation is None:
             logger.warning(f"Could not extract elevation for coordinates ({lat}, {lon})")

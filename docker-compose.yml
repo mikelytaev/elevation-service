@@ -8,6 +8,7 @@ services:
     environment:
       - CACHE_DIR=${CACHE_DIR:-tile_cache}
       - BUCKET_NAME=${BUCKET_NAME:-elevation-tiles-prod}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
     volumes:
       - ./tile_cache:/app/tile_cache
     restart: unless-stopped

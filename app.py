@@ -6,8 +6,10 @@ import logging
 from elevation_service import ElevationService
 
 # Configure logging
+import os
+log_level = os.getenv('LOG_LEVEL', 'INFO').upper()
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=getattr(logging, log_level),
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger(__name__)
@@ -19,7 +21,6 @@ app = FastAPI(
 )
 
 # Initialize elevation service
-import os
 cache_dir = os.getenv('CACHE_DIR', 'tile_cache')
 bucket_name = os.getenv('BUCKET_NAME', 'elevation-tiles-prod')
 

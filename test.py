@@ -14,6 +14,7 @@ REFERENCE_POINTS = [
     {"lat": 22.3700556, "lng": 114.1535941, "expected": 271, "location": "Hong Kong"},
     {"lat": 46.8131873, "lng": 8.22421, "expected": 1302, "location": "Switzerland (Matterhorn area)"},
     {"lat": 68.681955, "lng": 33.823624, "expected": 206, "location": "Northern Norway"},
+    {"lat": 0, "lng": 0, "expected": -4934, "location": "Atlantic Ocean"},
 ]
 
 def test_health():
