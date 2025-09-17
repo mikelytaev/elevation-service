@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  elevation-service:
+    build: .
+    ports:
+      - "8010:8000"
+    environment:
+      - CACHE_DIR=${CACHE_DIR:-tile_cache}
+      - BUCKET_NAME=${BUCKET_NAME:-elevation-tiles-prod}
+    volumes:
+      - ./tile_cache:/app/tile_cache
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
