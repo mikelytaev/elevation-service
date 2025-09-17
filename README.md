@@ -2,7 +2,7 @@
 
 A high-performance microservice for retrieving elevation data from GeoTIFF tiles stored in S3, fully compatible with the Google Elevation API format.
 
-**Data Source**: Elevation data is sourced from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) - a public dataset that combines multiple DEM sources including SRTM, ASTER GDEM, ETOPO1, and others to provide global elevation data at 30m resolution. See [Tilezen/Joerd data sources](https://github.com/tilezen/joerd/blob/master/docs/data-sources.md) for detailed information about the underlying datasets.
+**Data Source**: Elevation data is sourced from [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) - a public dataset that combines multiple DEM sources including SRTM, ASTER GDEM, ETOPO1, and others to provide global elevation data at 30m resolution and local elevation data at up to 2m resolution. See [Tilezen/Joerd data sources](https://github.com/tilezen/joerd/blob/master/docs/data-sources.md) for detailed information about the underlying datasets.
 
 ## Features
 
